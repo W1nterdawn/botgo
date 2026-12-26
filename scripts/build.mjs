@@ -6,8 +6,8 @@ import { applyContactOverrides, hideContactQr, CONTACT_QR_ASSET, assertNoPlaceho
 const { copyFile, mkdir, readFile, rm, stat, writeFile } = fs.promises;
 const root = process.cwd();
 const dist = path.join(root, "dist");
-const faviconSource = "opencode-desktop/overlay/botgo-desktop.ico";
-const brandAssets = ["brand.css", "assets/botgo-header-logo.png"];
+const faviconSource = "assets/botgo-favicon.ico";
+const brandAssets = ["brand.css", "assets/botgo-mark.svg", "assets/botgo-favicon.svg"];
 const files = [
   'admin-metering.js', 'product-account.css', 'product-account.js',
   'api-docs.html', 'api.css', 'api.js',
@@ -38,6 +38,8 @@ const files = [
   "assets/botgo-account-skyline-user.webp",
   "assets/botgo-balance-wave-user.webp",
   "assets/botgo-rocket.svg",
+  "assets/botgo-touch-icon.png",
+  "assets/botgo-og.jpg",
   "assets/botgo-robot-dynamic-mobile.webp",
   "assets/botgo-robot-dynamic-v2.webp",
   "assets/botgo-client-workspace.png",
@@ -168,7 +170,7 @@ async function main() {
   await writeFile(path.join(dist, "index.html"), productionHome);
   await writeFile(path.join(dist, "workspace.html"), withContentVersion(workspaceHtml, "workspace-redirect.js", await readFile(path.join(root, "workspace-redirect.js"), "utf8")));
   let adminVersioned=adminHtml;
-  for(const asset of ['admin.css','admin-layout.css','admin.js','admin-platform.js','admin-metering.js'])adminVersioned=withContentVersion(adminVersioned,asset,await readFile(path.join(root,asset),'utf8'));
+  for(const asset of ['admin.css','admin-layout.css','admin.js','admin-platform.js','admin-metering.js','assets/botgo-favicon.svg'])adminVersioned=withContentVersion(adminVersioned,asset,await readFile(path.join(root,asset),'utf8'));
   await writeFile(path.join(dist,"admin.html"),adminVersioned);
   let chatVersioned=await readFile(path.join(root,'chat.html'),'utf8');
   for(const asset of [...brandAssets,'chat.css','chat.js','ui-kit.js','ui-kit.css'])chatVersioned=withContentVersion(chatVersioned,asset,await readFile(path.join(root,asset)));

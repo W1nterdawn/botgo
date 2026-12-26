@@ -1,17 +1,101 @@
 <!doctype html>
 <html lang="zh-CN"><head>
   <meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="theme-color" content="#eaf6ff" /><meta name="description" content="BotGo 百科、医生、塔罗牌对话，桌面客户端与账户充值" />
-  <title>BotGo — 让想法有回响</title>
-  <link rel="icon" href="/favicon.ico" sizes="any">
+  <meta name="theme-color" content="#eaf6ff" /><meta name="description" content="BotGo 做 AI 落地与开发，提供 Windows 桌面客户端、多模型对话、开放 API 与 GPT 订阅。" />
+  <title>BotGo — 让 AI 走进你的业务</title>
+  <link rel="canonical" href="https://botgo.win/">
+  <meta property="og:type" content="website"><meta property="og:site_name" content="BotGo"><meta property="og:locale" content="zh_CN"><meta property="og:url" content="https://botgo.win/">
+  <meta property="og:title" content="BotGo — 让 AI 走进你的业务">
+  <meta property="og:description" content="BotGo 做 AI 落地与开发，提供 Windows 桌面客户端、多模型对话、开放 API 与 GPT 订阅。">
+  <meta property="og:image" content="https://botgo.win/assets/botgo-og.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="BotGo，让 AI 走进你的业务">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+   "@context": "https://schema.org",
+   "@graph": [
+    {
+     "@type": "Organization",
+     "@id": "https://botgo.win/#organization",
+     "name": "BotGo",
+     "url": "https://botgo.win/",
+     "logo": "https://botgo.win/assets/botgo-touch-icon.png",
+     "description": "BotGo 做 AI 落地与开发，提供 Windows 桌面客户端、多模型对话、开放 API 与 GPT 订阅。"
+    },
+    {
+     "@type": "WebSite",
+     "@id": "https://botgo.win/#website",
+     "name": "BotGo",
+     "url": "https://botgo.win/",
+     "inLanguage": "zh-CN",
+     "description": "BotGo 做 AI 落地与开发，提供 Windows 桌面客户端、多模型对话、开放 API 与 GPT 订阅。",
+     "publisher": {
+      "@id": "https://botgo.win/#organization"
+     }
+    },
+    {
+     "@type": "Service",
+     "name": "AI 落地与开发",
+     "serviceType": "AI 落地与软件开发",
+     "url": "https://botgo.win/",
+     "provider": {
+      "@id": "https://botgo.win/#organization"
+     }
+    },
+    {
+     "@type": "SoftwareApplication",
+     "name": "BotGo 桌面客户端",
+     "applicationCategory": "DeveloperApplication",
+     "operatingSystem": "Windows",
+     "url": "https://botgo.win/#product",
+     "description": "支持本地文件、终端、MCP、Skills 与子任务协作的 AI Agent 桌面客户端。",
+     "publisher": {
+      "@id": "https://botgo.win/#organization"
+     }
+    },
+    {
+     "@type": "WebApplication",
+     "name": "BotGo Web 对话",
+     "applicationCategory": "UtilitiesApplication",
+     "operatingSystem": "Web",
+     "url": "https://botgo.win/chat.html",
+     "description": "多模型对话，支持联网检索、图片生成与附件分析。",
+     "publisher": {
+      "@id": "https://botgo.win/#organization"
+     }
+    },
+    {
+     "@type": "WebAPI",
+     "name": "BotGo 开放 API",
+     "url": "https://botgo.win/api-docs.html",
+     "documentation": "https://botgo.win/api-docs.html",
+     "description": "OpenAI 兼容接口，按量计费。",
+     "provider": {
+      "@id": "https://botgo.win/#organization"
+     }
+    },
+    {
+     "@type": "Service",
+     "name": "GPT 订阅商城",
+     "url": "https://botgo.win/shop.html",
+     "description": "余额支付，自动发卡，支持卡密核验与自助兑换。",
+     "provider": {
+      "@id": "https://botgo.win/#organization"
+     }
+    }
+   ]
+  }
+  </script>
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="./assets/botgo-favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./assets/botgo-touch-icon.png">
   <link rel="stylesheet" href="./brand.css" />
   <link rel="stylesheet" href="./styles.css?v=20260920.1" />
   <link rel="stylesheet" href="./product-account.css" />
 </head><body class="product-page">
   <a class="skip-link" href="#main">跳到正文</a>
-  <header class="site-header"><a class="brand" href="./index.html" aria-label="BotGo 首页"><img class="brand-bot-mark" src="./assets/botgo-header-logo.png" width="292" height="322" alt="" /><span>BotGo</span></a><nav aria-label="主导航"><a href="#conversation">对话</a><a href="#product">客户端</a><a href="./shop.html">GPT 商城</a><a href="./api-docs.html">API</a><button type="button" data-open-account>账户 / 充值</button><button type="button" data-open-contact>联系我们</button></nav><div class="header-auth"><button class="header-cta" id="account-trigger" type="button" data-open-account>登录 / 注册</button></div></header>
+  <header class="site-header"><a class="brand" href="./index.html" aria-label="BotGo 首页"><img class="brand-bot-mark" src="./assets/botgo-mark.svg" width="64" height="64" alt="" /><span>BotGo</span></a><nav aria-label="主导航"><a href="#conversation">对话</a><a href="#product">客户端</a><a href="./shop.html">GPT 商城</a><a href="./api-docs.html">API</a><button type="button" data-open-account>账户 / 充值</button><button type="button" data-open-contact>联系我们</button></nav><div class="header-auth"><button class="header-cta" id="account-trigger" type="button" data-open-account>登录 / 注册</button></div></header>
   <main id="main">
-    <section class="hero" aria-labelledby="hero-title"><div class="hero-copy"><h1 id="hero-title"><span>BotGo</span><em>让想法有回响</em></h1><div class="hero-actions"><a class="button button-primary" href="./chat.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg><span>开始对话</span></a><button class="button button-secondary" type="button" data-download aria-label="下载 Windows 客户端"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg><span>下载客户端</span></button><p id="download-status" role="status" aria-live="polite"></p></div></div><div class="hero-art"><img class="city" src="./assets/botgo-city-clean-v2.webp" width="1672" height="941" alt="" fetchpriority="high" /><img class="robot" src="./assets/botgo-robot-dynamic-v2.webp" width="900" height="916" alt="BotGo 机器人形象" fetchpriority="high" /></div><a class="scroll-cue" href="#conversation" aria-label="向下滚动查看对话与客户端"><span class="scroll-cue-line"><small>SCROLL</small></span><span class="scroll-cue-center"><span class="scroll-cue-icon"><img class="scroll-rocket" src="./assets/botgo-rocket.svg" width="64" height="64" alt="" aria-hidden="true"></span><span>向下探索</span><svg class="scroll-cue-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></span><span class="scroll-cue-line scroll-cue-line--right"><small>DISCOVER MORE</small></span></a></section>
+    <section class="hero" aria-labelledby="hero-title"><div class="hero-copy"><h1 id="hero-title"><span>BotGo</span><em>让 AI 走进你的业务</em></h1><div class="hero-actions"><a class="button button-primary" href="./chat.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg><span>开始对话</span></a><button class="button button-secondary" type="button" data-download aria-label="下载 Windows 客户端"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v4a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-4"/></svg><span>下载客户端</span></button><p id="download-status" role="status" aria-live="polite"></p></div></div><div class="hero-art"><img class="city" src="./assets/botgo-city-clean-v2.webp" width="1672" height="941" alt="" fetchpriority="high" /><div class="robot-stage"><img class="robot" src="./assets/botgo-robot-dynamic-v2.webp" width="900" height="916" alt="BotGo 机器人形象" fetchpriority="high" /><span class="hero-slogan" aria-hidden="true">Good AI<br>A Better You.</span></div></div><a class="scroll-cue" href="#conversation" aria-label="向下滚动查看对话与客户端"><span class="scroll-cue-line"><small>SCROLL</small></span><span class="scroll-cue-center"><span class="scroll-cue-icon"><img class="scroll-rocket" src="./assets/botgo-rocket.svg" width="64" height="64" alt="" aria-hidden="true"></span><span>向下探索</span><svg class="scroll-cue-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></span><span class="scroll-cue-line scroll-cue-line--right"><small>DISCOVER MORE</small></span></a></section>
     <section class="home-conversation" id="conversation" aria-labelledby="conversation-title">
       <div class="conversation-intro"><p class="eyebrow">BOTGO CHAT</p><h2 id="conversation-title"><span>好奇与心事</span><span>都值得聊聊</span></h2><p>打开浏览器 就能聊</p>
         <nav class="conversation-links" aria-label="选择对话领域"><a href="./chat.html#general"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5c-3-2-7-2-9-1v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-2-1-6-1-9 1Zm0 0v15"/></svg><span>百科</span></a><a href="./chat.html#doctor"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="6"/><path d="M12 8v8m-4-4h8"/></svg><span>医生</span></a><a href="./chat.html#tarot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="3" width="12" height="18" rx="3"/><path d="m14 7 1.2 2.8L18 11l-2.8 1.2L14 15l-1.2-2.8L10 11l2.8-1.2L14 7ZM5 5l-2 1 1 14a3 3 0 0 0 2 2"/></svg><span>塔罗牌</span></a></nav>

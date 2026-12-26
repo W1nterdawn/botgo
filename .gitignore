@@ -18,7 +18,11 @@ assets/*
 !assets/botgo-balance-wave-user.webp
 !assets/botgo-rocket.svg
 !assets/shop-chatgpt-logo.png
-!assets/botgo-header-logo.png
+!assets/botgo-mark.svg
+!assets/botgo-favicon.svg
+!assets/botgo-favicon.ico
+!assets/botgo-touch-icon.png
+!assets/botgo-og.jpg
 !assets/botgo-robot-dynamic-mobile.webp
 !assets/botgo-robot-dynamic-v2.webp
 !assets/botgo-client-chat-original.png

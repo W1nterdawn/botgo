@@ -16,8 +16,27 @@ assert.match(home, /botgo-client-account\.png/);
 assert.match(home, /class="scroll-cue"/);
 assert.match(home, /查看对话与客户端/);
 for (const page of ['index.html', 'shop.html', 'chat.html', 'api-docs.html']) {
-  assert.match(read(`dist/${page}`), /class="brand-bot-mark" src="\.\/assets\/botgo-header-logo\.png\?v=[\da-f]{12}"/);
+  assert.match(read(`dist/${page}`), /class="brand-bot-mark" src="\.\/assets\/botgo-mark\.svg\?v=[\da-f]{12}"/);
 }
+for (const page of ['index.html', 'chat.html', 'api-docs.html', 'admin.html']) {
+  assert.match(read(`dist/${page}`), /rel="icon" href="\.\/assets\/botgo-favicon\.svg\?v=[\da-f]{12}"/);
+}
+for (const file of ['favicon.ico', 'assets/botgo-mark.svg', 'assets/botgo-touch-icon.png', 'assets/botgo-og.jpg']) assert.ok(existsSync(join(root, 'dist', file)), file);
+
+// Search engines and models get the full offer; the hero itself stays short.
+const production = read('dist/index.html');
+const description = production.match(/<meta name="description" content="([^"]+)"/)?.[1] || '';
+for (const offer of ['AI 落地与开发', 'Windows 桌面客户端', '多模型对话', '开放 API', 'GPT 订阅']) assert.ok(description.includes(offer), offer);
+const headline = production.match(/<h1 id="hero-title"><span>BotGo<\/span><em>([^<]+)<\/em>/)?.[1];
+assert.ok(headline && production.includes(`<title>BotGo — ${headline}</title>`));
+assert.doesNotMatch(production, /class="hero-lead"|聊聊需求/);
+assert.ok(production.includes(`property="og:description" content="${description}"`));
+assert.equal(production.match(/property="og:title" content="([^"]+)"/)[1], production.match(/<title>([^<]+)</)[1]);
+const graph = JSON.parse(production.match(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/)[1])['@graph'];
+assert.equal(graph.find(item => item['@type'] === 'Organization').description, description);
+// The slogan lives inside the robot box so it cannot slide behind the head.
+assert.match(home, /<div class="robot-stage"><img class="robot"[^>]+><span class="hero-slogan"/);
+assert.doesNotMatch(read('styles.css'), /content:"Good AI/);
 assert.match(read('dist/index.html'), /<a href="\.\/shop\.html">GPT 商城<\/a>/);
 assert.match(read('dist/index.html'), /<a href="\.\/api-docs\.html">API<\/a>/);
 assert.doesNotMatch(accountScript, /\/api\/shop\/config/);
