@@ -25,6 +25,7 @@ export async function createShopRuntime() {
     orderMode: 'deliver', // 'deliver' | 'insufficient_balance' | 'scope_denied' | 'rate_limit' | 'out_of_stock' | 'timeout_but_created' | 'timeout_uncreated' | 'server_502_uncreated'
     orderStatusMode: 'normal', // 'normal' | 'error'
     checkSeparated: false,
+    precheckOffline: null, // null | 'stock' | 'quote'
   };
   Object.assign(runtime.env, {
     BOTGO_SHOP_ENABLED: '1',
@@ -135,6 +136,7 @@ export async function createShopRuntime() {
     }
     const code = form.get('code');
     assert.ok(Object.hasOwn(upstream.stock, code));
+    if (path === upstream.precheckOffline) return Response.json({ error: 'bad gateway' }, { status: 502 });
     if (path === 'stock') return Response.json({ code: 200, data: { stock: upstream.stock[code] } });
     if (path === 'quote') {
       assert.equal(form.get('num'), '1');

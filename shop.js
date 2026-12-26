@@ -2,8 +2,9 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const money = cents => new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(cents / 100);
-  const orderStates = { paid: '待处理', purchasing: '自动出货中', delivered: '已发货', refunded: '已退回余额' };
+  const orderStates = { paid: '等待发货', purchasing: '自动出货中', delivered: '已发货', refunded: '已退回余额' };
   const failureLabels = {
+    precheck_failed: '付款前无法确认上游库存或报价，未自动采购',
     upstream_balance: '上游余额不足',
     stock: '上游缺货',
     upstream_permission: '上游权限或限额受限',
@@ -50,7 +51,6 @@
       const error = new Error(result.error || '请求暂未完成，请稍后重试。');
       error.status = response.status;
       error.support = result.support === true || response.status >= 500;
-      error.refunded = result.refunded === true;
       error.order = result.order || null;
       throw error;
     }
@@ -140,7 +140,7 @@
       row.append(button('联系管理员', () => openSupport('订单正在同步上游出货结果。', order.id), 'quiet'));
     }
     if (!admin && order.state === 'paid') {
-      row.append(button('联系管理员', () => openSupport('订单已付款，正在等待处理。', order.id), 'quiet'));
+      row.append(button('联系管理员', () => openSupport('订单已付款，正在等待人工发货。', order.id), 'quiet'));
     }
     return row;
   }
@@ -262,7 +262,7 @@
         productId: product.id, amountCents: product.priceCents, actionId: retryId(selection), accepted: true,
       });
       selection.order = order;
-      if (order.state === 'delivered' || order.state === 'refunded') clearActionId(selection);
+      if (order.state !== 'purchasing') clearActionId(selection);
       if (checkout === selection) {
         policyDialog.close();
         if (order.state === 'delivered') {
@@ -271,21 +271,20 @@
         } else if (order.state === 'purchasing') {
           selection.complete = true;
           message('checkout-status', '已扣款，正在同步上游出货结果，请稍后刷新「我的订单」。');
+        } else if (order.state === 'paid') {
+          selection.complete = true;
+          message('checkout-status', '已付款，订单正在等待人工发货。发货后可在「我的订单」查看卡密。');
         } else if (order.state === 'refunded') {
-          message('checkout-status', '上游未能出货，已自动退回 BotGo 余额，请重试。', true);
+          message('checkout-status', '该订单已退回 BotGo 余额，可重新购买。', true);
         } else {
           selection.complete = true;
           message('checkout-status', '订单已确认。');
         }
       }
     } catch (error) {
-      if (error.refunded) clearActionId(selection);
       if (checkout === selection) {
         selection.needsFunds = error.status === 402;
-        if (error.refunded) {
-          policyDialog.close();
-          message('checkout-status', error.message, true);
-        } else if (error.status === 401 || selection.needsFunds) {
+        if (error.status === 401 || selection.needsFunds) {
           policyDialog.close();
           message('checkout-status', error.message, true);
         } else if (error.support) {

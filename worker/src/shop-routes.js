@@ -118,11 +118,12 @@ async function saveDelivered(env, row, { tradeNo, secret, adminId = null }) {
   }
 }
 
-async function autoRefundOrder(env, id, reason) {
+// The supplier definitely did not sell: keep the paid order waiting for an administrator.
+async function holdForManual(env, id, reason) {
   await env.DB.prepare(`
     UPDATE shop_orders
-    SET state = 'refunded', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
-    WHERE id = ? AND state IN ('paid', 'purchasing')
+    SET state = 'paid', failure_reason = ?, updated_at = CURRENT_TIMESTAMP
+    WHERE id = ? AND state = 'purchasing'
   `).bind(reason, id).run();
   return env.DB.prepare('SELECT * FROM shop_orders WHERE id = ?').bind(id).first();
 }
@@ -153,7 +154,7 @@ async function markUncertain(env, id, reason, tradeNo = null) {
 }
 
 async function reconcilePendingOrder(env, row) {
-  if (row.state !== 'purchasing' || (!row.upstream_request_no && !row.supplier_order)) {
+  if (!['paid', 'purchasing'].includes(row.state) || (!row.upstream_request_no && !row.supplier_order)) {
     return { outcome: row.state, row };
   }
   const query = await querySupplierOrder(env, {
@@ -209,7 +210,15 @@ async function checkout(request, env, accountId, reportFailure) {
   const product = (await gptProducts(env)).find(item => item.id === input.productId);
   if (!product || product.priceCents === null) throw new ShopError('商品暂未开放购买。', 409);
   if (product.priceCents !== input.amountCents) throw new ShopError('商品价格已变化，请刷新后重试。', 409);
-  await ensureAvailable(env, product);
+  // Known stockouts and loss-making quotes stop before payment. If the check itself is
+  // unavailable, take the order for manual delivery instead of buying at an unknown cost.
+  let precheckError = null;
+  try {
+    await ensureAvailable(env, product);
+  } catch (error) {
+    if (!(error instanceof ShopError) || (error.status < 500 && error.code !== 'supplier_busy')) throw error;
+    precheckError = error;
+  }
 
   const id = crypto.randomUUID();
   const requestNo = requestNoFor(id);
@@ -226,6 +235,11 @@ async function checkout(request, env, accountId, reportFailure) {
   if (!result.meta.changes) {
     return orderReceipt(row, input, 200);
   }
+  if (precheckError) {
+    const held = await holdForManual(env, row.id, 'precheck_failed');
+    reportFailure('precheck', precheckError.status, held.product_name);
+    return reply({ order: publicOrder(held) }, 202);
+  }
 
   const purchase = await createSupplierOrder(env, {
     productCode: row.product_code,
@@ -237,14 +251,9 @@ async function checkout(request, env, accountId, reportFailure) {
     return reply({ order: publicOrder(delivered) }, 201);
   }
   if (purchase.outcome === 'rejected') {
-    const refunded = await autoRefundOrder(env, row.id, purchase.reason);
-    reportFailure(purchase.alertKind, purchase.httpStatus);
-    return reply({
-      error: purchase.userMessage,
-      refunded: true,
-      support: true,
-      order: publicOrder(refunded),
-    }, purchase.httpStatus);
+    const held = await holdForManual(env, row.id, purchase.reason);
+    reportFailure(purchase.alertKind, purchase.httpStatus, held.product_name);
+    return reply({ order: publicOrder(held) }, 202);
   }
 
   // Uncertain outcome (timeout / 5xx / ACCOUNT_BUSY / status=0): check orderStatus once; never auto-refund blindly.
@@ -397,7 +406,7 @@ async function fulfill(request, env, admin, id, action) {
       return reply({ order: publicOrder(delivered, true), retried: 'delivered', message: '上游自动下单成功，卡密已发放。' });
     }
     if (purchase.outcome === 'rejected') {
-      await markUncertain(env, active.id, purchase.reason);
+      await holdForManual(env, active.id, purchase.reason);
       throw new ShopError(adminRejectionMessage(purchase.reason), purchase.httpStatus);
     }
     const recovery = await querySupplierOrder(env, {

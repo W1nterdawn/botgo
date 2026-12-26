@@ -127,38 +127,75 @@ try {
   assert.doesNotMatch(JSON.stringify(staffOrders), /NCGPT-|fingerprint|ciphertext/);
   assert.equal((await call('/admin/shop/orders/' + order.id + '/refund', admin, { confirmed: true })).status, 409);
 
-  // 4. Choice A: Definite upstream rejections auto-refund BotGo balance immediately & alert admin
-  runtime.db.exec("UPDATE accounts SET credit_balance = 5600 WHERE id = 'fixture-a'");
+  // 4. Definite upstream rejections keep the paid order for manual delivery & alert the admin every time
+  const fund = () => runtime.db.exec("UPDATE accounts SET credit_balance = 5600 WHERE id = 'fixture-a'");
+  const adminOrder = async id => (await (await call('/admin/shop/orders', admin)).json()).orders.find(item => item.id === id);
+  const held = [];
+  for (const [mode, reason, headline] of [
+    ['insufficient_balance', 'upstream_balance', /上游商城余额不足/],
+    ['insufficient_balance', 'upstream_balance', /上游商城余额不足/],
+    ['scope_denied', 'upstream_permission', /上游商城下单权限或限额异常/],
+    ['rate_limit', 'supplier_busy', /上游商城触发限流或熔断/],
+    ['out_of_stock', 'stock', /结账时上游缺货/],
+  ]) {
+    fund();
+    runtime.upstream.orderMode = mode;
+    const sent = runtime.emails.length;
+    const input = payload('FIXTURE-GO', 5600);
+    const response = await call('/shop/orders', buyer, input);
+    assert.equal(response.status, 202, mode);
+    const body = await response.json();
+    assert.deepEqual(Object.keys(body), ['order'], 'buyer must not see the supplier failure reason');
+    assert.equal(body.order.state, 'paid');
+    assert.equal(balance(), 0, 'a held order must keep the payment');
+    const calls = runtime.upstream.orderRequests.length;
+    assert.equal((await created(await call('/shop/orders', buyer, input))).id, body.order.id);
+    assert.equal(runtime.upstream.orderRequests.length, calls, 'replay must not buy again');
+    assert.equal(balance(), 0);
+    await runtime.settle();
+    assert.equal(runtime.emails.length, sent + 1, 'every held order must alert the admin');
+    assert.match(runtime.emails.at(-1).html, headline);
+    assert.match(runtime.emails.at(-1).text, /ChatGPT Go[\s\S]*订单管理/);
+    assert.equal((await adminOrder(body.order.id)).failureReason, reason);
+    held.push(body.order.id);
+  }
+  const adminPath = (id, action) => '/admin/shop/orders/' + id + '/' + action;
+
+  // Sync finds nothing upstream; a rejected retry keeps waiting; a later retry reuses the request_no and delivers
+  const synced = await call(adminPath(held[0], 'sync'), admin, {});
+  assert.equal(synced.status, 200);
+  assert.equal((await synced.json()).synced, 'not_found');
   runtime.upstream.orderMode = 'insufficient_balance';
-  const balFail = await call('/shop/orders', buyer, payload('FIXTURE-GO', 5600));
-  assert.equal(balFail.status, 503);
-  const balFailBody = await balFail.json();
-  assert.equal(balFailBody.refunded, true);
-  assert.equal(balFailBody.support, true);
-  assert.equal(balFailBody.order.state, 'refunded');
-  assert.equal(balance(), 5600, 'balance must be atomically refunded when upstream balance is insufficient');
-  await runtime.settle();
-  assert.match(runtime.emails.at(-1).html, /上游商城余额不足/);
+  assert.equal((await call(adminPath(held[0], 'retry'), admin, {})).status, 503);
+  assert.equal((await adminOrder(held[0])).state, 'paid');
+  assert.equal(balance(), 0);
+  runtime.upstream.orderMode = 'deliver';
+  assert.equal((await (await call(adminPath(held[0], 'retry'), admin, {})).json()).retried, 'delivered');
+  assert.equal(runtime.upstream.orderRequests.at(-1).requestNo, 'botgo-' + held[0]);
 
-  runtime.upstream.orderMode = 'scope_denied';
-  const permFail = await call('/shop/orders', buyer, payload('FIXTURE-GO', 5600));
-  assert.equal(permFail.status, 503);
-  assert.equal((await permFail.json()).refunded, true);
-  assert.equal(balance(), 5600);
-  await runtime.settle();
-  assert.match(runtime.emails.at(-1).html, /上游商城下单权限或限额异常/);
-
-  runtime.upstream.orderMode = 'rate_limit';
-  const rateFail = await call('/shop/orders', buyer, payload('FIXTURE-GO', 5600));
-  assert.equal(rateFail.status, 429);
-  assert.equal((await rateFail.json()).refunded, true);
+  // Manual delivery and refund both work on held orders, and a refund is paid once
+  assert.equal((await call(adminPath(held[1], 'deliver'), admin, { supplierOrder: 'HELD-001', code: 'NCGPT-HELD-1' })).status, 200);
+  assert.equal((await (await call('/shop/orders/' + held[1] + '/card', buyer)).json()).code, 'NCGPT-HELD-1');
+  assert.equal((await adminOrder(held[1])).failureReason, null);
+  assert.equal((await call(adminPath(held[2], 'refund'), admin, { confirmed: true })).status, 200);
+  assert.equal((await call(adminPath(held[2], 'refund'), admin, { confirmed: true })).status, 200);
   assert.equal(balance(), 5600);
 
-  runtime.upstream.orderMode = 'out_of_stock';
-  const oosFail = await call('/shop/orders', buyer, payload('FIXTURE-GO', 5600));
-  assert.equal(oosFail.status, 409);
-  assert.equal((await oosFail.json()).refunded, true);
-  assert.equal(balance(), 5600);
+  // Stock/quote service down: accept the order for manual handling without buying at an unknown cost
+  for (const offline of ['stock', 'quote']) {
+    fund();
+    runtime.upstream.precheckOffline = offline;
+    const calls = runtime.upstream.orderRequests.length;
+    const response = await call('/shop/orders', buyer, payload('FIXTURE-GO', 5600));
+    assert.equal(response.status, 202);
+    const order = await created(response);
+    assert.equal(order.state, 'paid');
+    assert.equal(balance(), 0);
+    assert.equal(runtime.upstream.orderRequests.length, calls);
+    assert.equal((await adminOrder(order.id)).failureReason, 'precheck_failed');
+  }
+  runtime.upstream.precheckOffline = null;
+  fund();
 
   // 5. Timeout where upstream actually created the order -> immediate /orderStatus recovery delivers on the spot
   runtime.upstream.orderMode = 'timeout_but_created';
@@ -168,7 +205,7 @@ try {
   assert.equal(recoveredOrder.state, 'delivered');
   assert.equal(balance(), 0);
   const recoveredCard = await (await call('/shop/orders/' + recoveredOrder.id + '/card', buyer)).json();
-  assert.equal(recoveredCard.code, 'NCGPT-RECOVERED-2');
+  assert.equal(recoveredCard.code, 'NCGPT-RECOVERED-3');
 
   // 6. Uncertain timeout/502 where orderStatus also fails -> NEVER blindly refund; later buyer refresh auto-delivers
   runtime.db.exec("UPDATE accounts SET credit_balance = 5600 WHERE id = 'fixture-a'");
@@ -187,7 +224,7 @@ try {
   const syncedOrders = await (await call('/shop/orders', buyer)).json();
   const syncedRow = syncedOrders.orders.find(item => item.id === pendingOrder.id);
   assert.equal(syncedRow.state, 'delivered');
-  assert.equal((await (await call('/shop/orders/' + pendingOrder.id + '/card', buyer)).json()).code, 'NCGPT-RECOVERED-3');
+  assert.equal((await (await call('/shop/orders/' + pendingOrder.id + '/card', buyer)).json()).code, 'NCGPT-RECOVERED-4');
 
   // 7. Stuck order (upstream never created it) -> Admin sync reports not_found, then Admin retry reuses SAME request_no and delivers!
   runtime.db.exec("UPDATE accounts SET credit_balance = 5600 WHERE id = 'fixture-a'");
@@ -211,7 +248,7 @@ try {
   assert.equal(retryBody.order.state, 'delivered');
   assert.equal(runtime.upstream.orderRequests.length, beforeRetryCount + 1);
   assert.equal(runtime.upstream.orderRequests.at(-1).requestNo, 'botgo-' + stuckOrder.id, 'admin retry must reuse the exact persisted request_no');
-  assert.equal((await (await call('/shop/orders/' + stuckOrder.id + '/card', buyer)).json()).code, 'NCGPT-AUTO-4');
+  assert.equal((await (await call('/shop/orders/' + stuckOrder.id + '/card', buyer)).json()).code, 'NCGPT-AUTO-5');
 
   // 8. Admin manual refund & manual fallback deliver on stuck/legacy orders + concurrent checkout balance guard
   runtime.db.exec("UPDATE accounts SET credit_balance = 5600 WHERE id = 'fixture-a'");
@@ -267,7 +304,7 @@ try {
   assert.equal((await call('/shop/orders', buyer, input)).status, 404);
   assert.equal((await call('/admin/shop/orders', admin)).status, 404);
 
-  console.log('GPT shop passed: automated Yunshu ordering, instant encrypted delivery, auto-refund on rejection, timeout/orderStatus reconciliation, admin sync/retry/refund, and card checks.');
+  console.log('GPT shop passed: automated Yunshu ordering, instant encrypted delivery, manual fallback on rejection, timeout/orderStatus reconciliation, admin sync/retry/refund, and card checks.');
 } finally {
   await runtime.settle();
   runtime.close();

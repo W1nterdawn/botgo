@@ -182,7 +182,6 @@ function classifyOrderRejection(status, data) {
       reason: 'upstream_permission',
       alertKind: 'permission',
       httpStatus: 503,
-      userMessage: '商城自动出货服务暂未就绪，已自动退回 BotGo 余额，请稍后再试。',
     };
   }
   if (status === 429) {
@@ -194,7 +193,6 @@ function classifyOrderRejection(status, data) {
       reason: 'supplier_busy',
       alertKind: 'supplier_busy',
       httpStatus: 429,
-      userMessage: '当前下单人数较多，已自动退回 BotGo 余额，请稍后再试。',
     };
   }
   if (status === 404 || /^PRODUCT_UNAVAILABLE$/i.test(msg)) {
@@ -203,7 +201,6 @@ function classifyOrderRejection(status, data) {
       reason: 'stock',
       alertKind: 'stock',
       httpStatus: 409,
-      userMessage: '商品当前不可用，已自动退回 BotGo 余额，请刷新商品列表。',
     };
   }
   if (status === 200 && data?.code === 0) {
@@ -213,7 +210,6 @@ function classifyOrderRejection(status, data) {
         reason: 'upstream_balance',
         alertKind: 'balance',
         httpStatus: 503,
-        userMessage: '商城暂时无法自动出货，已自动退回 BotGo 余额，请稍后再试。',
       };
     }
     if (/库存不足|无货|缺货|售罄|已下架|stock|sold\s*out/i.test(msg)) {
@@ -222,7 +218,6 @@ function classifyOrderRejection(status, data) {
         reason: 'stock',
         alertKind: 'stock',
         httpStatus: 409,
-        userMessage: '商品刚刚缺货，已自动退回 BotGo 余额，请刷新商品列表。',
       };
     }
     if (/上限|限额|权限|limit|denied/i.test(msg)) {
@@ -231,7 +226,6 @@ function classifyOrderRejection(status, data) {
         reason: 'upstream_permission',
         alertKind: 'permission',
         httpStatus: 503,
-        userMessage: '商城自动出货服务暂未就绪，已自动退回 BotGo 余额，请稍后再试。',
       };
     }
     return {
@@ -239,7 +233,6 @@ function classifyOrderRejection(status, data) {
       reason: 'upstream_rejected',
       alertKind: 'checkout',
       httpStatus: 503,
-      userMessage: '上游暂未出货，已自动退回 BotGo 余额，请稍后重试。',
     };
   }
   if (status === 400 || status === 410 || status === 422) {
@@ -248,7 +241,6 @@ function classifyOrderRejection(status, data) {
       reason: 'upstream_rejected',
       alertKind: 'checkout',
       httpStatus: 503,
-      userMessage: '上游暂未出货，已自动退回 BotGo 余额，请稍后重试。',
     };
   }
   return {

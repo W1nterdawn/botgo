@@ -559,7 +559,7 @@ export default {
     if (path.startsWith('/shop/') || path.startsWith('/admin/shop/')) {
       return handleShopRoute(request, env, path, {
         sessionFor, activeAdminFor,
-        reportFailure: (kind, status) => ctx.waitUntil(notifyShopFailure(env, sendEmail, kind, status)),
+        reportFailure: (kind, status, heldProduct) => ctx.waitUntil(notifyShopFailure(env, sendEmail, kind, status, heldProduct)),
       });
     }
     const openCodeResponse=await handleOpenCode(request,env,ctx,path);

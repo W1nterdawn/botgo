@@ -83,9 +83,11 @@ export function verificationMessage(code) {
   };
 }
 
-export function shopAlertMessage(title, status, time) {
-  const subject = 'BotGo 商城故障提醒';
-  const action = '请打开商城检查商品、订单或上游服务状态。';
+export function shopAlertMessage(title, status, time, heldProduct = null) {
+  const subject = heldProduct ? 'BotGo 商城有订单等待发货' : 'BotGo 商城故障提醒';
+  const action = heldProduct
+    ? `客户已付款购买「${heldProduct}」，自动采购未成功。请在商城「订单管理」中重试自动下单、手动补录卡密或退款。`
+    : '请打开商城检查商品、订单或上游服务状态。';
   const url = 'https://botgo.win/shop';
   const safeTitle = escapeHtml(title);
   const safeStatus = escapeHtml(status);
@@ -108,7 +110,7 @@ export function shopAlertMessage(title, status, time) {
     <td style="padding:6px 16px 12px;font-size:13px;font-weight:600;color:#112f47">${safeTime}</td>
   </tr>
 </table>
-<p style="margin:0 0 18px;color:#385970">${action}</p>
+<p style="margin:0 0 18px;color:#385970">${escapeHtml(action)}</p>
 <table role="presentation" cellspacing="0" cellpadding="0" border="0">
   <tr>
     <td align="center" style="border-radius:9px;background-color:#0b6198">
