@@ -83,41 +83,72 @@ export function verificationMessage(code) {
   };
 }
 
-export function shopAlertMessage(title, status, time, heldProduct = null) {
-  const subject = heldProduct ? 'BotGo 商城有订单等待发货' : 'BotGo 商城故障提醒';
-  const action = heldProduct
-    ? `客户已付款购买「${heldProduct}」，自动采购未成功。请在商城「订单管理」中重试自动下单、手动补录卡密或退款。`
-    : '请打开商城检查商品、订单或上游服务状态。';
-  const url = 'https://botgo.win/shop';
-  const safeTitle = escapeHtml(title);
-  const safeStatus = escapeHtml(status);
-  const safeTime = escapeHtml(time);
-  return {
-    subject,
-    text: [subject, title, '状态码：' + status, '发生时间：' + time, action, url].join('\n'),
-    html: emailFrame(
-      '商城故障提醒',
-      '系统告警',
-      `${title}（状态码 ${status}）`,
-      `<p style="margin:0 0 16px;font-size:17px;line-height:1.5;font-weight:700;color:#112f47">${safeTitle}</p>
-<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 18px;background-color:#f4f8fc;border:1px solid #d5e5f4;border-radius:12px">
+const shopUrl = 'https://botgo.win/shop';
+
+function detailTable(rows) {
+  const cells = rows.map(([label, value], index) => {
+    const top = index ? 5 : 14;
+    const bottom = index === rows.length - 1 ? 14 : 5;
+    return `
   <tr>
-    <td style="padding:12px 16px 6px;font-size:13px;color:#5f788c;width:88px;vertical-align:top">状态码</td>
-    <td style="padding:12px 16px 6px;font-size:13px;font-weight:600;color:#112f47;font-family:Consolas,monospace">${safeStatus}</td>
-  </tr>
-  <tr>
-    <td style="padding:6px 16px 12px;font-size:13px;color:#5f788c;width:88px;vertical-align:top">发生时间</td>
-    <td style="padding:6px 16px 12px;font-size:13px;font-weight:600;color:#112f47">${safeTime}</td>
-  </tr>
-</table>
-<p style="margin:0 0 18px;color:#385970">${escapeHtml(action)}</p>
-<table role="presentation" cellspacing="0" cellpadding="0" border="0">
+    <td width="1%" style="padding:${top}px 0 ${bottom}px 16px;font-size:13px;line-height:22px;color:#5f788c;vertical-align:top;white-space:nowrap">${escapeHtml(label)}</td>
+    <td style="padding:${top}px 16px ${bottom}px 16px;font-size:14px;line-height:22px;font-weight:600;color:#112f47;vertical-align:top">${escapeHtml(value)}</td>
+  </tr>`;
+  }).join('');
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px;background-color:#f4f8fc;border:1px solid #d5e5f4;border-radius:12px">${cells}
+</table>`;
+}
+
+function actionButton(label, url) {
+  return `<table role="presentation" cellspacing="0" cellpadding="0" border="0">
   <tr>
     <td align="center" style="border-radius:9px;background-color:#0b6198">
-      <a href="${url}" style="display:inline-block;padding:11px 20px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:9px">打开 BotGo 商城</a>
+      <a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 22px;font-size:14px;line-height:1.4;font-weight:700;color:#ffffff;text-decoration:none;border-radius:9px">${escapeHtml(label)}</a>
     </td>
   </tr>
-</table>`
+</table>`;
+}
+
+export function shopAlertMessage(title, status, time, heldProduct = null) {
+  const heading = heldProduct ? '有订单等待发货' : '商城故障提醒';
+  const subject = heldProduct ? 'BotGo 商城有订单等待发货' : 'BotGo 商城故障提醒';
+  const lead = heldProduct ? '客户已付款，自动采购未成功。' : title;
+  const action = heldProduct
+    ? '请在商城「订单管理」中重试自动下单、手动补录卡密或退款。'
+    : '请打开商城检查商品、订单或上游服务状态。';
+  const rows = heldProduct
+    ? [['商品', heldProduct], ['原因', title], ['时间', time]]
+    : [['状态码', status], ['时间', time]];
+  return {
+    subject,
+    text: [subject, lead, ...rows.map(([label, value]) => label + '：' + value), action, shopUrl].join('\n'),
+    html: emailFrame(
+      heading,
+      heldProduct ? '待处理' : '系统告警',
+      heldProduct ? `${heldProduct}，${title}` : `${title}（状态码 ${status}）`,
+      `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;font-weight:700;color:#112f47">${escapeHtml(lead)}</p>
+${detailTable(rows)}
+<p style="margin:0 0 20px;color:#385970">${escapeHtml(action)}</p>
+${actionButton('打开 BotGo 商城', shopUrl)}`
+    ),
+  };
+}
+
+export function shopDeliveredMessage(product, amountCents) {
+  const amount = '¥' + (amountCents / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',');
+  const url = shopUrl + '#orders';
+  const hint = '登录 BotGo，在「我的订单」中查看卡密并兑换。';
+  return {
+    subject: `BotGo 订单已发货：${product}`,
+    text: ['你的订单已发货', '商品：' + product, '金额：' + amount, hint, url].join('\n'),
+    html: emailFrame(
+      '你的订单已发货',
+      '订单通知',
+      `${product} 的卡密已就绪，可在「我的订单」查看。`,
+      `${detailTable([['商品', product], ['金额', amount]])}
+<p style="margin:0 0 20px;color:#385970">${hint}</p>
+${actionButton('查看我的订单', url)}
+<p style="margin:22px 0 0;padding-top:14px;border-top:1px solid #edf2f7;font-size:13px;line-height:1.65;color:#5f788c">为了安全，邮件中不包含卡密。</p>`
     ),
   };
 }

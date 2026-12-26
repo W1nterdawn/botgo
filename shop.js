@@ -536,5 +536,6 @@
     loadOrders();
   });
   loadCatalog();
-  loadOrders();
+  if (location.hash === '#orders') openOrders();
+  else loadOrders();
 })();

@@ -92,6 +92,8 @@ try {
   const order = await created(winnerResponse);
   assert.equal(order.state, 'delivered');
   assert.equal(order.productName, 'ChatGPT Plus');
+  await runtime.settle();
+  assert.equal(runtime.emails.filter(mail => /已发货/.test(mail.text)).length, 0, 'instant delivery needs no email');
   assert.equal(balance(), 0);
   assert.equal(runtime.db.prepare("SELECT credit_remainder_micros FROM accounts WHERE id = 'fixture-a'").get().credit_remainder_micros, 25);
 
@@ -155,10 +157,15 @@ try {
     await runtime.settle();
     assert.equal(runtime.emails.length, sent + 1, 'every held order must alert the admin');
     assert.match(runtime.emails.at(-1).html, headline);
+    assert.doesNotMatch(runtime.emails.at(-1).text + runtime.emails.at(-1).html, /埃及区/, 'emails must not show the region');
     assert.match(runtime.emails.at(-1).text, /ChatGPT Go[\s\S]*订单管理/);
     assert.equal((await adminOrder(body.order.id)).failureReason, reason);
     held.push(body.order.id);
   }
+  const deliveryMails = async () => {
+    await runtime.settle();
+    return runtime.emails.filter(mail => /已发货/.test(mail.text));
+  };
   const adminPath = (id, action) => '/admin/shop/orders/' + id + '/' + action;
 
   // Sync finds nothing upstream; a rejected retry keeps waiting; a later retry reuses the request_no and delivers
@@ -172,14 +179,32 @@ try {
   runtime.upstream.orderMode = 'deliver';
   assert.equal((await (await call(adminPath(held[0], 'retry'), admin, {})).json()).retried, 'delivered');
   assert.equal(runtime.upstream.orderRequests.at(-1).requestNo, 'botgo-' + held[0]);
+  let mails = await deliveryMails();
+  assert.equal(mails.length, 1, 'a delayed delivery must tell the buyer');
+  assert.equal(mails[0].recipient, 'a@example.invalid');
+  assert.match(mails[0].text, /ChatGPT Go[\s\S]*我的订单[\s\S]*https:\/\/botgo\.win\/shop/);
+  assert.doesNotMatch(mails[0].text + mails[0].html, /NCGPT-|YS-TRADE|埃及区|yunshu/, 'the email must not carry the card or supplier details');
 
   // Manual delivery and refund both work on held orders, and a refund is paid once
-  assert.equal((await call(adminPath(held[1], 'deliver'), admin, { supplierOrder: 'HELD-001', code: 'NCGPT-HELD-1' })).status, 200);
+  const manual = { supplierOrder: 'HELD-001', code: 'NCGPT-HELD-1' };
+  assert.equal((await call(adminPath(held[1], 'deliver'), admin, manual)).status, 200);
+  assert.equal((await call(adminPath(held[1], 'deliver'), admin, manual)).status, 200);
+  assert.equal((await deliveryMails()).length, 2, 'repeating a delivery must not email twice');
   assert.equal((await (await call('/shop/orders/' + held[1] + '/card', buyer)).json()).code, 'NCGPT-HELD-1');
   assert.equal((await adminOrder(held[1])).failureReason, null);
   assert.equal((await call(adminPath(held[2], 'refund'), admin, { confirmed: true })).status, 200);
   assert.equal((await call(adminPath(held[2], 'refund'), admin, { confirmed: true })).status, 200);
   assert.equal(balance(), 5600);
+
+  assert.equal((await deliveryMails()).length, 2, 'a refund is not a delivery');
+
+  // An email outage must not undo or fail the delivery
+  const mailKey = runtime.env.RESEND_API_KEY;
+  runtime.env.RESEND_API_KEY = '';
+  assert.equal((await call(adminPath(held[3], 'deliver'), admin, { supplierOrder: 'HELD-003', code: 'NCGPT-HELD-3' })).status, 200);
+  await runtime.settle();
+  runtime.env.RESEND_API_KEY = mailKey;
+  assert.equal((await adminOrder(held[3])).state, 'delivered');
 
   // Stock/quote service down: accept the order for manual handling without buying at an unknown cost
   for (const offline of ['stock', 'quote']) {
@@ -226,6 +251,15 @@ try {
   assert.equal(syncedRow.state, 'delivered');
   assert.equal((await (await call('/shop/orders/' + pendingOrder.id + '/card', buyer)).json()).code, 'NCGPT-RECOVERED-4');
 
+  // Admin sync that recovers a card also emails the buyer
+  fund();
+  runtime.upstream.orderStatusMode = 'error';
+  const lateOrder = await created(await call('/shop/orders', buyer, payload('FIXTURE-GO', 5600)));
+  runtime.upstream.orderStatusMode = 'normal';
+  const mailsBefore = (await deliveryMails()).length;
+  assert.equal((await (await call(adminPath(lateOrder.id, 'sync'), admin, {})).json()).synced, 'delivered');
+  assert.equal((await deliveryMails()).length, mailsBefore + 1);
+
   // 7. Stuck order (upstream never created it) -> Admin sync reports not_found, then Admin retry reuses SAME request_no and delivers!
   runtime.db.exec("UPDATE accounts SET credit_balance = 5600 WHERE id = 'fixture-a'");
   runtime.upstream.orderMode = 'server_502_uncreated';
@@ -248,7 +282,7 @@ try {
   assert.equal(retryBody.order.state, 'delivered');
   assert.equal(runtime.upstream.orderRequests.length, beforeRetryCount + 1);
   assert.equal(runtime.upstream.orderRequests.at(-1).requestNo, 'botgo-' + stuckOrder.id, 'admin retry must reuse the exact persisted request_no');
-  assert.equal((await (await call('/shop/orders/' + stuckOrder.id + '/card', buyer)).json()).code, 'NCGPT-AUTO-5');
+  assert.equal((await (await call('/shop/orders/' + stuckOrder.id + '/card', buyer)).json()).code, 'NCGPT-AUTO-6');
 
   // 8. Admin manual refund & manual fallback deliver on stuck/legacy orders + concurrent checkout balance guard
   runtime.db.exec("UPDATE accounts SET credit_balance = 5600 WHERE id = 'fixture-a'");
@@ -304,7 +338,7 @@ try {
   assert.equal((await call('/shop/orders', buyer, input)).status, 404);
   assert.equal((await call('/admin/shop/orders', admin)).status, 404);
 
-  console.log('GPT shop passed: automated Yunshu ordering, instant encrypted delivery, manual fallback on rejection, timeout/orderStatus reconciliation, admin sync/retry/refund, and card checks.');
+  console.log('GPT shop passed: automated Yunshu ordering, instant encrypted delivery, manual fallback on rejection, timeout/orderStatus reconciliation, admin sync/retry/refund, delayed-delivery emails, and card checks.');
 } finally {
   await runtime.settle();
   runtime.close();

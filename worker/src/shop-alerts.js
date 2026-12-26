@@ -1,4 +1,4 @@
-import { shopAlertMessage } from './mail-templates.js';
+import { shopAlertMessage, shopDeliveredMessage } from './mail-templates.js';
 
 const headlines = new Map([
   ['catalog', '商品目录读取异常'],
@@ -15,16 +15,29 @@ const headlines = new Map([
   ['fulfillment', '订单管理服务异常'],
 ]);
 
+// Emails name the plan only; the region stays in the admin order list.
+const planName = productName => productName.split(' · ', 1)[0];
+
+export async function notifyShopDelivery(env, sendEmail, row) {
+  try {
+    const account = await env.DB.prepare('SELECT email FROM accounts WHERE id = ?').bind(row.account_id).first();
+    if (!account?.email) return;
+    await sendEmail(env, account.email, shopDeliveredMessage(planName(row.product_name), row.amount_cents));
+  } catch {
+    console.warn(JSON.stringify({ event: 'shop_delivery_email_failed', order: row.id }));
+  }
+}
+
 export async function notifyShopFailure(env, sendEmail, kind, status, heldProduct = null) {
   const recipient = env.SHOP_ALERT_EMAIL?.trim() || env.ADMIN_EMAIL?.trim();
   if (!recipient || !headlines.has(kind)) return;
   const now = Date.now();
   const retryAfter = now + 30 * 60_000;
-  const time = new Date(now + 8 * 3600_000).toISOString().slice(0, 19).replace('T', ' ') + ' UTC+8';
+  const time = new Date(now + 8 * 3600_000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC+8';
   try {
     // Each held order is a paying customer waiting, so it is never throttled.
     if (heldProduct) {
-      await sendEmail(env, recipient, shopAlertMessage(headlines.get(kind), status, time, heldProduct));
+      await sendEmail(env, recipient, shopAlertMessage(headlines.get(kind), status, time, planName(heldProduct)));
       return;
     }
     const inserted = await env.DB.prepare(`

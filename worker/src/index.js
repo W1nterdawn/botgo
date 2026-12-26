@@ -5,7 +5,7 @@ import { purgeExpiredConversations } from "./conversations.js";
 import { handleWebChat } from './web-chat.js';
 import { handleShopRoute } from './shop-routes.js';
 import { verificationMessage } from './mail-templates.js';
-import { notifyShopFailure } from './shop-alerts.js';
+import { notifyShopDelivery, notifyShopFailure } from './shop-alerts.js';
 
 const encoder = new TextEncoder();
 const DEFAULT_EMAIL_FROM = "BotGo <noreply@botgo.win>";
@@ -560,6 +560,7 @@ export default {
       return handleShopRoute(request, env, path, {
         sessionFor, activeAdminFor,
         reportFailure: (kind, status, heldProduct) => ctx.waitUntil(notifyShopFailure(env, sendEmail, kind, status, heldProduct)),
+        reportDelivery: row => ctx.waitUntil(notifyShopDelivery(env, sendEmail, row)),
       });
     }
     const openCodeResponse=await handleOpenCode(request,env,ctx,path);

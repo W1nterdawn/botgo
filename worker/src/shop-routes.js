@@ -81,7 +81,7 @@ function orderReceipt(row, input, status = 200) {
   return reply({ order: publicOrder(row) }, status);
 }
 
-async function saveDelivered(env, row, { tradeNo, secret, adminId = null }) {
+async function saveDelivered(env, row, { tradeNo, secret, adminId = null, onDelivered = null }) {
   const fingerprint = await fingerprintOf(secret);
   const { ciphertext, iv } = await encryptSecret(secret, env);
   try {
@@ -104,6 +104,7 @@ async function saveDelivered(env, row, { tradeNo, secret, adminId = null }) {
       }
       throw new ShopError('订单状态已变化，请刷新。', 409);
     }
+    onDelivered?.(current);
     return current;
   } catch (error) {
     if (error instanceof ShopError) throw error;
@@ -153,7 +154,7 @@ async function markUncertain(env, id, reason, tradeNo = null) {
   return env.DB.prepare('SELECT * FROM shop_orders WHERE id = ?').bind(id).first();
 }
 
-async function reconcilePendingOrder(env, row) {
+async function reconcilePendingOrder(env, row, onDelivered = null) {
   if (!['paid', 'purchasing'].includes(row.state) || (!row.upstream_request_no && !row.supplier_order)) {
     return { outcome: row.state, row };
   }
@@ -162,7 +163,7 @@ async function reconcilePendingOrder(env, row) {
     tradeNo: row.supplier_order || undefined,
   });
   if (query.outcome === 'delivered') {
-    const delivered = await saveDelivered(env, row, { tradeNo: query.tradeNo, secret: query.secret });
+    const delivered = await saveDelivered(env, row, { tradeNo: query.tradeNo, secret: query.secret, onDelivered });
     return { outcome: 'delivered', row: delivered };
   }
   if (query.outcome === 'pending' && query.tradeNo && !row.supplier_order) {
@@ -336,7 +337,7 @@ async function adminOrders(env, admin) {
   });
 }
 
-async function fulfill(request, env, admin, id, action) {
+async function fulfill(request, env, admin, id, action, onDelivered) {
   const row = await env.DB.prepare('SELECT * FROM shop_orders WHERE id = ?').bind(id).first();
   if (!row) throw new ShopError('订单不存在。', 404);
   const mine = row.handled_by === admin.id;
@@ -354,7 +355,7 @@ async function fulfill(request, env, admin, id, action) {
         message: '该订单尚未向上游发起自动下单，可点击「重试自动下单」或「退款」。',
       });
     }
-    const result = await reconcilePendingOrder(env, row);
+    const result = await reconcilePendingOrder(env, row, onDelivered);
     if (result.outcome === 'delivered') {
       return reply({ order: publicOrder(result.row, true), synced: 'delivered', message: '已同步上游回执并自动发货。' });
     }
@@ -402,6 +403,7 @@ async function fulfill(request, env, admin, id, action) {
         tradeNo: purchase.tradeNo,
         secret: purchase.secret,
         adminId: admin.id,
+        onDelivered,
       });
       return reply({ order: publicOrder(delivered, true), retried: 'delivered', message: '上游自动下单成功，卡密已发放。' });
     }
@@ -418,6 +420,7 @@ async function fulfill(request, env, admin, id, action) {
         tradeNo: recovery.tradeNo,
         secret: recovery.secret,
         adminId: admin.id,
+        onDelivered,
       });
       return reply({ order: publicOrder(delivered, true), retried: 'delivered', message: '已同步上游回执并自动发货。' });
     }
@@ -455,7 +458,7 @@ async function fulfill(request, env, admin, id, action) {
     if ((row.state !== 'paid' && row.state !== 'purchasing') || (!unclaimed && !mine)) {
       throw new ShopError('该订单当前不可手动补录发货。', 409);
     }
-    const delivered = await saveDelivered(env, row, { tradeNo: supplierOrder, secret: code, adminId: admin.id });
+    const delivered = await saveDelivered(env, row, { tradeNo: supplierOrder, secret: code, adminId: admin.id, onDelivered });
     return reply({ order: publicOrder(delivered, true) });
   }
   const current = await env.DB.prepare('SELECT * FROM shop_orders WHERE id = ?').bind(id).first();
@@ -471,7 +474,7 @@ function alertKind(path, method, code) {
   return path.startsWith('/admin/') ? 'fulfillment' : 'orders';
 }
 
-export async function handleShopRoute(request, env, path, { sessionFor, activeAdminFor, reportFailure }) {
+export async function handleShopRoute(request, env, path, { sessionFor, activeAdminFor, reportFailure, reportDelivery }) {
   if (env.BOTGO_SHOP_ENABLED !== '1' || !env.YUNSHU_SHOP_API_KEY?.trim()) return missing();
   const method = request.method;
   if (method === 'POST' && request.headers.get('origin') !== new URL(request.url).origin) {
@@ -492,7 +495,7 @@ export async function handleShopRoute(request, env, path, { sessionFor, activeAd
       if (!admin) return reply({ error: '需要管理员权限。' }, 403);
       if (method === 'GET' && path === '/admin/shop/orders') return await adminOrders(env, admin);
       const match = /^\/admin\/shop\/orders\/([^/]+)\/(claim|deliver|refund|sync|retry)$/.exec(path);
-      if (method === 'POST' && match && orderId.test(match[1])) return await fulfill(request, env, admin, match[1], match[2]);
+      if (method === 'POST' && match && orderId.test(match[1])) return await fulfill(request, env, admin, match[1], match[2], reportDelivery);
       return missing();
     }
     const session = await sessionFor(request, env);
